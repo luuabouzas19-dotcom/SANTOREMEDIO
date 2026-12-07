@@ -53,3 +53,6 @@ npx netlify-cli deploy --build --prod
 - El catálogo pide confirmar que la persona es mayor de 18 años y muestra la leyenda legal de venta de alcohol.
 - Las fotos de los productos están en `public/img`. Para cambiar una foto, desde el panel tocá la foto del producto y subí otra (JPG, PNG o WEBP, hasta 4 MB).
 - Los datos iniciales están en `netlify/lib/seed.mjs` y `public/seed.json`. Se usan solo la primera vez: después manda lo que se guarde desde el panel.
+
+
+listo 7.12
