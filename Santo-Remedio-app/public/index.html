@@ -87,6 +87,9 @@ label.f{display:block;margin:12px 0 4px;font-weight:700;font-size:15px}
 .seg label{display:flex;align-items:center;gap:4px;padding:6px 10px;cursor:pointer}
 .seg input{accent-color:#D6136F;margin:0}
 .seg label:has(input:checked){background:#D6136F;color:#fff}
+.flv{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;width:100%}
+.flv[hidden]{display:none}
+.flv select{flex:1;font:inherit;padding:6px 8px;border-radius:10px;border:2px solid #2A0A1A;background:#fff}
 </style>
 </head>
 <body>
@@ -153,7 +156,11 @@ let DATA=null, DEMO=false, CAT='Todo', Q='';
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let cart=LS.get('sr-cart',[]);
 
-function promoItems(c,d,rb){if(!rb)return c.items;const rbId=d.settings.redbullProductId||'redbull';const by=Object.fromEntries(d.products.map(p=>[p.id,p]));return c.items.map(i=>i.productId!==rbId&&String(by[i.productId]?.category||'').toLowerCase().startsWith('energiz')?{productId:rbId,qty:Number(c.rbQty)||i.qty}:i)}
+const isRB=p=>!!p&&/red ?bull/i.test(p.name);
+function promoItems(c,d,rb,flavor){const rbId=d.settings.redbullProductId||'redbull';const by=Object.fromEntries(d.products.map(p=>[p.id,p]));const isE=i=>!isRB(by[i.productId])&&String(by[i.productId]?.category||'').toLowerCase().startsWith('energiz');const fl=flavor&&isRB(by[flavor])?flavor:null;return c.items.map(i=>rb&&isE(i)?{productId:fl||rbId,qty:Number(c.rbQty)||i.qty}:fl&&isRB(by[i.productId])?{productId:fl,qty:i.qty}:i)}
+function flavors(){return DATA.products.filter(p=>isRB(p)&&p.available)}
+function flvLabel(id){const p=prodById(id);if(!p)return '';const t=p.name.replace(/red ?bull/i,'').replace(/\d+\s*ml/i,'').trim();return t||'Clásico'}
+const hasRB=c=>c.items.some(i=>isRB(prodById(i.productId)));
 function mergeSeed(l,s){if(!l)return s;const pi=new Set(l.products.map(p=>p.id)),ci=new Set(l.promos.map(c=>c.id));s.products.forEach((p,k)=>{if(!pi.has(p.id))l.products.splice(Math.min(k,l.products.length),0,p);else{const x=l.products.find(q=>q.id===p.id);if(p.category==='Energizantes')x.category=p.category}});s.promos.forEach(c=>{if(!ci.has(c.id))l.promos.push(c);else{const x=l.promos.find(q=>q.id===c.id);if(x.rbExtra===undefined){x.rbExtra=c.rbExtra;x.rbQty=c.rbQty}}});l.settings={...s.settings,...l.settings};return l}
 function publicView(d){
   const by=Object.fromEntries(d.products.map(p=>[p.id,p]));
@@ -219,7 +226,7 @@ function card(i){
     return `<article class="card"><div class="pics" data-pics="${esc(x.id)}">${pics(x.items)}</div><div class="body">
       <h3>${esc(x.name)}</h3>${x.description?`<p class="desc">${esc(x.description)}</p>`:''}
       <div class="price" data-price="${esc(x.id)}">${money(x.price)}</div>${hielo?`<div class="sub">Con hielo 2 kg: <strong>${money(x.priceHielo)}</strong></div>`:''}${rb?`<div class="sub">Con Red Bull en vez de Speed: <strong>+${money(x.rbExtra)}</strong></div>`:''}
-      <div class="actions">${x.available?`${rb?`<div class="seg" role="radiogroup" aria-label="Energizante"><label><input type="radio" name="en-${esc(x.id)}" value="" checked> Speed</label><label><input type="radio" name="en-${esc(x.id)}" value="rb" data-rb="${esc(x.id)}"> Red Bull</label></div>`:''}${hielo?`<label class="toggle"><input type="checkbox" data-hielo="${esc(x.id)}"> Con hielo</label>`:''}<button class="btn btn-pink" type="button" data-add="promo" data-id="${esc(x.id)}">Agregar</button>`:'<span class="soldout">Sin stock</span>'}</div>
+      <div class="actions">${x.available?`${rb?`<div class="seg" role="radiogroup" aria-label="Energizante"><label><input type="radio" name="en-${esc(x.id)}" value="" checked> Speed</label><label><input type="radio" name="en-${esc(x.id)}" value="rb" data-rb="${esc(x.id)}"> Red Bull</label></div>`:''}${(rb||hasRB(x))&&flavors().length>1?`<label class="flv" data-flvwrap="${esc(x.id)}" ${hasRB(x)?'':'hidden'}>Sabor de Red Bull <select data-flv="${esc(x.id)}">${flavors().map(f=>`<option value="${esc(f.id)}" ${f.id===(DATA.settings.redbullProductId||'redbull')?'selected':''}>${esc(flvLabel(f.id))}</option>`).join('')}</select></label>`:''}${hielo?`<label class="toggle"><input type="checkbox" data-hielo="${esc(x.id)}"> Con hielo</label>`:''}<button class="btn btn-pink" type="button" data-add="promo" data-id="${esc(x.id)}">Agregar</button>`:'<span class="soldout">Sin stock</span>'}</div>
     </div></article>`;
   }
   return `<article class="card"><div class="pics">${x.img?`<img src="${esc(x.img)}" alt="" style="height:170px">`:'<div class="noimg">'+esc(x.name)+'</div>'}</div><div class="body">
@@ -231,7 +238,7 @@ function cardPrice(id){const c=DATA.promos.find(p=>p.id===id),el=document.queryS
   const hb=document.querySelector(`[data-hielo="${CSS.escape(id)}"]`),rb=document.querySelector(`[data-rb="${CSS.escape(id)}"]`);
   const h=hb&&hb.checked&&Number(c.priceHielo)>0,r=rb&&rb.checked;el.textContent=money((h?Number(c.priceHielo):Number(c.price))+(r?Number(c.rbExtra):0))}
 function lineInfo(l){
-  if(l.type==='promo'){const c=DATA.promos.find(p=>p.id===l.id);if(!c)return null;const h=l.hielo&&Number(c.priceHielo)>0,rb=l.rb&&Number(c.rbExtra)>0;const unit=(h?Number(c.priceHielo):Number(c.price))+(rb?Number(c.rbExtra):0);const nm=rb?c.name.replace(/Speed/g,'Red Bull'):c.name;return {name:nm+(rb&&nm===c.name?' (con Red Bull)':'')+(h?' (con hielo 2 kg)':''),unit,ok:rb?c.rbAvailable:c.available}}
+  if(l.type==='promo'){const c=DATA.promos.find(p=>p.id===l.id);if(!c)return null;const h=l.hielo&&Number(c.priceHielo)>0,rb=l.rb&&Number(c.rbExtra)>0;const unit=(h?Number(c.priceHielo):Number(c.price))+(rb?Number(c.rbExtra):0);const nm=rb?c.name.replace(/Speed/g,'Red Bull'):c.name;const fl=l.flavor&&(rb||hasRB(c))&&prodById(l.flavor)?l.flavor:'';return {name:nm+(rb&&nm===c.name?' (con Red Bull)':'')+(fl?` (Red Bull ${flvLabel(fl)})`:'')+(h?' (con hielo 2 kg)':''),unit,ok:(rb?c.rbAvailable:c.available)&&(!fl||prodById(fl).available)}}
   const p=prodById(l.id);if(!p)return null;return {name:p.name,unit:p.price,ok:p.available};
 }
 function totals(){
@@ -263,8 +270,8 @@ function payNote(){
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-cat]');if(!t)return;
   if(t.dataset.cat){CAT=t.dataset.cat;render();return}
-  if(t.dataset.add){const id=t.dataset.id,type=t.dataset.add;const hb=document.querySelector(`[data-hielo="${CSS.escape(id)}"]`);const hielo=!!(hb&&hb.checked);const rbb=document.querySelector(`[data-rb="${CSS.escape(id)}"]`);const rb=!!(rbb&&rbb.checked);
-    const ex=cart.find(l=>l.type===type&&l.id===id&&!!l.hielo===hielo&&!!l.rb===rb);ex?ex.qty++:cart.push({type,id,qty:1,hielo,rb});saveCart();
+  if(t.dataset.add){const id=t.dataset.id,type=t.dataset.add;const hb=document.querySelector(`[data-hielo="${CSS.escape(id)}"]`);const hielo=!!(hb&&hb.checked);const rbb=document.querySelector(`[data-rb="${CSS.escape(id)}"]`);const rb=!!(rbb&&rbb.checked);const fs=document.querySelector(`[data-flv="${CSS.escape(id)}"]`);const c0=type==='promo'?DATA.promos.find(p=>p.id===id):null;const flavor=fs&&c0&&(rb||hasRB(c0))?fs.value:'';
+    const ex=cart.find(l=>l.type===type&&l.id===id&&!!l.hielo===hielo&&!!l.rb===rb&&(l.flavor||'')===flavor);ex?ex.qty++:cart.push({type,id,qty:1,hielo,rb,flavor});saveCart();
     t.textContent='¡Agregado!';setTimeout(()=>t.textContent='Agregar',900);return}
   if(t.dataset.inc!==undefined){cart[+t.dataset.inc].qty++;saveCart();return}
   if(t.dataset.dec!==undefined){const l=cart[+t.dataset.dec];l.qty--;if(l.qty<1)cart.splice(+t.dataset.dec,1);saveCart();if(!cart.length)$('#cartDlg').close();return}
@@ -275,7 +282,8 @@ document.addEventListener('change',e=>{
   if(e.target.dataset.lh!==undefined){cart[+e.target.dataset.lh].hielo=e.target.checked;saveCart()}
   if(e.target.dataset.lr!==undefined){cart[+e.target.dataset.lr].rb=e.target.checked;saveCart()}
   if(e.target.name==='pago')payNote();
-  if(e.target.name&&e.target.name.startsWith('en-')){const id=e.target.name.slice(3),c=DATA.promos.find(p=>p.id===id),el=document.querySelector(`[data-pics="${CSS.escape(id)}"]`);if(c&&el)el.innerHTML=pics(promoItems(c,DATA,e.target.value==='rb'));cardPrice(id)}
+  if(e.target.name&&e.target.name.startsWith('en-')){const id=e.target.name.slice(3),c=DATA.promos.find(p=>p.id===id),el=document.querySelector(`[data-pics="${CSS.escape(id)}"]`);const on=e.target.value==='rb',w=document.querySelector(`[data-flvwrap="${CSS.escape(id)}"]`);if(w&&c&&!hasRB(c))w.hidden=!on;const fs=document.querySelector(`[data-flv="${CSS.escape(id)}"]`);if(c&&el)el.innerHTML=pics(promoItems(c,DATA,on,fs&&fs.value));cardPrice(id)}
+  if(e.target.dataset.flv!==undefined){const id=e.target.dataset.flv,c=DATA.promos.find(p=>p.id===id),rbb=document.querySelector(`[data-rb="${CSS.escape(id)}"]`),el=document.querySelector(`[data-pics="${CSS.escape(id)}"]`);if(c&&el)el.innerHTML=pics(promoItems(c,DATA,!!(rbb&&rbb.checked),e.target.value))}
   if(e.target.dataset.hielo!==undefined)cardPrice(e.target.dataset.hielo);
 });
 $('#q').addEventListener('input',e=>{Q=e.target.value;render()});
@@ -291,7 +299,7 @@ $('#form').addEventListener('submit',async e=>{
   if(!wa){err.textContent='Todavía no está cargado el número de WhatsApp del local.';err.hidden=false;return}
   LS.set('sr-customer',{nombre,direccion,notas});
   const t=totals();
-  const lines=cart.map(l=>{const i=lineInfo(l);return {type:l.type,id:l.id,name:i.name,qty:l.qty,hielo:!!l.hielo,rb:!!l.rb,unit:i.unit}});
+  const lines=cart.map(l=>{const i=lineInfo(l);return {type:l.type,id:l.id,name:i.name,qty:l.qty,hielo:!!l.hielo,rb:!!l.rb,flavor:l.flavor||'',unit:i.unit}});
   let msg=`¡Hola ${s.nombre||'Santo Remedio'}! Quiero hacer este pedido:\n\n`;
   lines.forEach(l=>msg+=`• ${l.qty} x ${l.name} — ${money(l.unit*l.qty)}\n`);
   msg+=`\nSubtotal: ${money(t.sub)}\nEnvío: ${t.env?money(t.env):'sin cargo'}\n*Total: ${money(t.tot)}*\n\nNombre: ${nombre}\nDirección: ${direccion}\n`;

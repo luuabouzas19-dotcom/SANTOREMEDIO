@@ -10,7 +10,7 @@ export default async (req) => {
     id, createdAt: new Date().toISOString(), status: "pendiente",
     customer: { nombre: clean(o.customer?.nombre, 80), direccion: clean(o.customer?.direccion, 160), notas: clean(o.customer?.notas), telefono: clean(o.customer?.telefono, 40) },
     pago: clean(o.pago, 40), abonaCon: clean(o.abonaCon, 20),
-    lines: o.lines.slice(0, 60).map(l => ({ type: l.type === "promo" ? "promo" : "product", id: clean(l.id, 60), name: clean(l.name, 120), qty: Math.max(1, Math.min(99, parseInt(l.qty) || 1)), hielo: !!l.hielo, rb: !!l.rb, unit: Number(l.unit) || 0 })),
+    lines: o.lines.slice(0, 60).map(l => ({ type: l.type === "promo" ? "promo" : "product", id: clean(l.id, 60), name: clean(l.name, 120), qty: Math.max(1, Math.min(99, parseInt(l.qty) || 1)), hielo: !!l.hielo, rb: !!l.rb, flavor: clean(l.flavor, 60), unit: Number(l.unit) || 0 })),
     envio: Number(o.envio) || 0, total: Number(o.total) || 0, stockApplied: false
   };
   await store().setJSON("orders/" + id, order);

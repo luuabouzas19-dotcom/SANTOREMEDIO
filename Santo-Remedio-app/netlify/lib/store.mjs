@@ -26,12 +26,17 @@ export const json = (obj, status = 200) =>
 export const unauthorized = () => json({ error: "Contraseña incorrecta" }, 401);
 
 // Combo con Red Bull: cambia los energizantes (Speed) por Red Bull
-export function promoItems(c, d, rb) {
-  if (!rb) return c.items;
+export function promoItems(c, d, rb, flavor) {
   const rbId = d.settings.redbullProductId || "redbull";
   const by = Object.fromEntries(d.products.map(p => [p.id, p]));
-  const isEnergy = i => i.productId !== rbId && String(by[i.productId]?.category || "").toLowerCase().startsWith("energiz");
-  return c.items.map(i => isEnergy(i) ? { productId: rbId, qty: Number(c.rbQty) || i.qty } : i);
+  const isRB = p => !!p && /red ?bull/i.test(p.name);
+  const isEnergy = i => !isRB(by[i.productId]) && String(by[i.productId]?.category || "").toLowerCase().startsWith("energiz");
+  const fl = flavor && isRB(by[flavor]) ? flavor : null;
+  return c.items.map(i => {
+    if (rb && isEnergy(i)) return { productId: fl || rbId, qty: Number(c.rbQty) || i.qty };
+    if (fl && isRB(by[i.productId])) return { productId: fl, qty: i.qty };
+    return i;
+  });
 }
 
 // Datos públicos: sin costos ni stock exacto

@@ -144,7 +144,7 @@ const margin=(price,cost)=>price>0?(cost>0?Math.round((price-cost)/cost*100):0):
 function mTag(price,cost){const m=margin(price,cost);if(m===null)return '<span class="tag">Sin precio</span>';if(!cost)return '<span class="tag warn">Cargá el costo para ver la ganancia</span>';const cls=m<18?'bad':m<40?'warn':'ok';return `<span class="tag ${cls}">Ganancia ${money(price-cost)} (+${m}% sobre el costo)</span>`}
 const stockSet=p=>!(p.stock===null||p.stock===undefined||p.stock==='');
 function mergeSeed(l,s){if(!l)return s;const pi=new Set(l.products.map(p=>p.id)),ci=new Set(l.promos.map(c=>c.id));s.products.forEach((p,k)=>{if(!pi.has(p.id))l.products.splice(Math.min(k,l.products.length),0,p);else{const x=l.products.find(q=>q.id===p.id);if(p.category==='Energizantes')x.category=p.category}});s.promos.forEach(c=>{if(!ci.has(c.id))l.promos.push(c);else{const x=l.promos.find(q=>q.id===c.id);if(x.rbExtra===undefined){x.rbExtra=c.rbExtra;x.rbQty=c.rbQty}}});l.settings={...s.settings,...l.settings};return l}
-function promoItems(c,rb){if(!rb)return c.items;const rbId=DATA.settings.redbullProductId||'redbull';return c.items.map(i=>i.productId!==rbId&&String(P(i.productId)?.category||'').toLowerCase().startsWith('energiz')?{productId:rbId,qty:num(c.rbQty)||i.qty}:i)}
+function promoItems(c,rb,flavor){const rbId=DATA.settings.redbullProductId||'redbull';const isRB=p=>!!p&&/red ?bull/i.test(p.name);const isE=i=>!isRB(P(i.productId))&&String(P(i.productId)?.category||'').toLowerCase().startsWith('energiz');const fl=flavor&&isRB(P(flavor))?flavor:null;return c.items.map(i=>rb&&isE(i)?{productId:fl||rbId,qty:num(c.rbQty)||i.qty}:fl&&isRB(P(i.productId))?{productId:fl,qty:i.qty}:i)}
 function promoCost(c,hielo,rb){let k=promoItems(c,rb).reduce((a,i)=>a+unitCost(P(i.productId))*i.qty,0);if(hielo)k+=unitCost(P(DATA.settings.hieloProductId));return k}
 function promoAvail(c){return c.items.every(i=>{const p=P(i.productId);return p&&p.active!==false&&(!stockSet(p)||num(p.stock)>=i.qty)})}
 function uid(pre){return pre+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
@@ -207,7 +207,7 @@ function viewPromos(){
     <div class="fields three"><div class="fl"><label>% ganancia</label><input class="in" inputmode="decimal" data-cmk="c${i}" value="${cMkOf(c)}" placeholder="Ej: 40" onchange="setCMk(${i},this.value)"></div>
     <div class="fl"><label>Precio</label><input class="in" inputmode="decimal" data-cpr="c${i}" value="${c.price||''}" onchange="setC(${i},'price',num(this.value),true)"></div>
     <div class="fl"><label>Precio con hielo</label><input class="in" inputmode="decimal" data-cph="c${i}" value="${c.priceHielo||''}" placeholder="0 = sin opción" onchange="setC(${i},'priceHielo',num(this.value),true)"></div></div>
-    ${c.items.some(it=>String(P(it.productId)?.category||'').toLowerCase().startsWith('energiz'))?`<div class="fields"><div class="fl"><label>Con Red Bull: cuánto más sale ($)</label><input class="in" inputmode="decimal" data-crb="c${i}" value="${c.rbExtra||''}" placeholder="0 = solo Speed" onchange="setC(${i},'rbExtra',num(this.value),true)"></div>
+    ${c.items.some(it=>{const q=P(it.productId);return q&&String(q.category||'').toLowerCase().startsWith('energiz')&&!/red ?bull/i.test(q.name)})?`<div class="fields"><div class="fl"><label>Con Red Bull: cuánto más sale ($)</label><input class="in" inputmode="decimal" data-crb="c${i}" value="${c.rbExtra||''}" placeholder="0 = solo Speed" onchange="setC(${i},'rbExtra',num(this.value),true)"></div>
     <div class="fl"><label>Latas de Red Bull 250</label><input class="in" inputmode="numeric" value="${c.rbQty||''}" placeholder="Igual que Speed" onchange="setC(${i},'rbQty',num(this.value)||'',true)"></div></div>`:''}
     <div class="calc" data-calc="c${i}">${cCalc(c)}</div>
     <div style="display:flex;justify-content:space-between;align-items:center"><label class="chk"><input type="checkbox" ${c.active!==false?'checked':''} onchange="setC(${i},'active',this.checked,true)"> Visible</label><button class="btn btn-del btn-sm" type="button" onclick="delPromo(${i})">Borrar</button></div>
@@ -324,7 +324,7 @@ async function setStatus(id,status){
   try{
     if(DEMO){const o=ORDERS.find(x=>x.id===id);const consume=['confirmado','entregado'].includes(status);
       if(consume!==!!o.stockApplied){const sign=consume?-1:1;const d={};const add=(k,q)=>d[k]=(d[k]||0)+q;
-        o.lines.forEach(l=>{if(l.type==='promo'){const c=DATA.promos.find(p=>p.id===l.id);c&&promoItems(c,l.rb).forEach(i=>add(i.productId,i.qty*l.qty));if(l.hielo&&DATA.settings.hieloProductId)add(DATA.settings.hieloProductId,l.qty)}else add(l.id,l.qty)});
+        o.lines.forEach(l=>{if(l.type==='promo'){const c=DATA.promos.find(p=>p.id===l.id);c&&promoItems(c,l.rb,l.flavor).forEach(i=>add(i.productId,i.qty*l.qty));if(l.hielo&&DATA.settings.hieloProductId)add(DATA.settings.hieloProductId,l.qty)}else add(l.id,l.qty)});
         DATA.products.forEach(p=>{if(d[p.id]&&stockSet(p))p.stock=num(p.stock)+sign*d[p.id]});o.stockApplied=consume;LS.set('sr-demo-data',DATA)}
       o.status=status;LS.set('sr-demo-orders',ORDERS)}
     else{await api('/api/orders',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({id,status})});DATA=await api('/api/admin')}

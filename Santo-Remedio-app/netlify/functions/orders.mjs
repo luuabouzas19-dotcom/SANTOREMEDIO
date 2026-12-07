@@ -8,7 +8,7 @@ function stockDelta(order, data) {
   for (const l of order.lines) {
     if (l.type === "promo") {
       const p = promos[l.id];
-      if (p) promoItems(p, data, l.rb).forEach(i => add(i.productId, i.qty * l.qty));
+      if (p) promoItems(p, data, l.rb, l.flavor).forEach(i => add(i.productId, i.qty * l.qty));
       if (l.hielo && data.settings.hieloProductId) add(data.settings.hieloProductId, l.qty);
     } else add(l.id, l.qty);
   }
