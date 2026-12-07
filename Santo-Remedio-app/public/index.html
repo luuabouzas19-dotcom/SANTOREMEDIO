@@ -309,7 +309,7 @@ document.addEventListener('click',e=>{
     t.textContent='¡Agregado!';setTimeout(()=>t.textContent='Agregar',900);return}
   if(t.dataset.pack){openPack(t.dataset.pack);return}
   if(t.id==='packAdd'){const k=DATA.packs.find(x=>x.id===PACK.id);Object.entries(PACK.q).forEach(([id,n])=>{if(!n)return;const ex=cart.find(l=>l.type==='product'&&l.id===id);ex?ex.qty+=n:cart.push({type:'product',id,qty:n})});saveCart();$('#packDlg').close();return}
-  if(t.dataset.pq){const [id,dir]=t.dataset.pq.split('|');const k=DATA.packs.find(x=>x.id===PACK.id),tot=Object.values(PACK.q).reduce((a,b)=>a+b,0);const v=(PACK.q[id]||0)+(+dir);if(v<0||(+dir>0&&tot>=k.qty))return;PACK.q[id]=v;packRender();return}
+  if(t.dataset.pq){const [id,dir]=t.dataset.pq.split('|');const k=DATA.packs.find(x=>x.id===PACK.id),tot=Object.values(PACK.q).reduce((a,b)=>a+b,0);const v=(PACK.q[id]||0)+(+dir);if(v<0||v>99)return;PACK.q[id]=v;packRender();return}
   if(t.dataset.inc!==undefined){cart[+t.dataset.inc].qty++;saveCart();return}
   if(t.dataset.dec!==undefined){const l=cart[+t.dataset.dec];l.qty--;if(l.qty<1)cart.splice(+t.dataset.dec,1);saveCart();if(!cart.length)$('#cartDlg').close();return}
   if(t.id==='openCart'){$('#cartDlg').showModal();return}
@@ -355,8 +355,10 @@ $('#form').addEventListener('submit',async e=>{
 let PACK=null;
 function openPack(id){const k=DATA.packs.find(x=>x.id===id);PACK={id,q:{}};$('#packTitle').textContent=k.name;packRender();$('#packDlg').showModal()}
 function packRender(){const k=DATA.packs.find(x=>x.id===PACK.id),ps=packProducts(k).filter(p=>p.available),tot=Object.values(PACK.q).reduce((a,b)=>a+b,0);
-  $('#packBody').innerHTML=`<p class="desc" style="margin:0 0 10px">Elegí ${k.qty} en total. Pagás <strong>${money(k.price)}</strong>.</p>`+ps.map(p=>`<div class="line"><div style="display:flex;gap:10px;align-items:center">${p.img?`<img src="${esc(p.img)}" alt="" style="height:56px">`:''}<div class="n">${esc(p.name)}</div></div><div class="qty"><button type="button" aria-label="Quitar" data-pq="${esc(p.id)}|-1">−</button><span>${PACK.q[p.id]||0}</span><button type="button" aria-label="Sumar" data-pq="${esc(p.id)}|1">+</button></div></div>`).join('');
-  $('#packCount').textContent=`${tot} de ${k.qty}`;$('#packAdd').disabled=tot!==k.qty}
+  $('#packBody').innerHTML=`<p class="desc" style="margin:0 0 10px">Cada ${k.qty} pagás <strong>${money(k.price)}</strong>. Podés llevar más: cada ${k.qty} entran en la promo y las que sobran van sueltas.</p>`+ps.map(p=>`<div class="line"><div style="display:flex;gap:10px;align-items:center">${p.img?`<img src="${esc(p.img)}" alt="" style="height:56px">`:''}<div class="n">${esc(p.name)}</div></div><div class="qty"><button type="button" aria-label="Quitar" data-pq="${esc(p.id)}|-1">−</button><span>${PACK.q[p.id]||0}</span><button type="button" aria-label="Sumar" data-pq="${esc(p.id)}|1">+</button></div></div>`).join('');
+  const units=[];Object.entries(PACK.q).forEach(([id,n])=>{const p=prodById(id);for(let j=0;j<n;j++)units.push(Number(p.price))});units.sort((a,b)=>b-a);
+  const sets=Math.floor(tot/k.qty),loose=units.slice(sets*k.qty).reduce((a,b)=>a+b,0),total=sets*k.price+loose;
+  $('#packCount').innerHTML=tot?`${tot} ${tot===1?'unidad':'unidades'} · ${money(total)}<br><span style="font-weight:600;font-size:13px">${sets?`${sets} promo${sets>1?'s':''}`:`Te faltan ${k.qty-tot%k.qty} para la promo`}${sets&&tot%k.qty?` + ${tot%k.qty} suelta${tot%k.qty>1?'s':''} (sumá ${k.qty-tot%k.qty} más para otra promo)`:''}</span>`:`Elegí al menos ${k.qty}`;$('#packAdd').disabled=tot===0}
 // Edad
 if(!LS.get('sr-18',false)){$('#ageDlg').showModal();$('#ageDlg').addEventListener('cancel',e=>e.preventDefault())}
 $('#ageYes').onclick=()=>{LS.set('sr-18',true);$('#ageDlg').close()};
