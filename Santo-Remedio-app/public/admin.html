@@ -140,8 +140,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-tab]');if(
 
 const P=id=>DATA.products.find(p=>p.id===id);
 const unitCost=p=>p?num(p.cost)+num(p.shipCost):0;
-const margin=(price,cost)=>price>0?Math.round((price-cost)/price*100):null;
-function mTag(price,cost){const m=margin(price,cost);if(m===null)return '<span class="tag">Sin precio</span>';if(!cost)return '<span class="tag warn">Cargá el costo para ver la ganancia</span>';const cls=m<15?'bad':m<30?'warn':'ok';return `<span class="tag ${cls}">Ganancia ${money(price-cost)} (${m}%)</span>`}
+const margin=(price,cost)=>price>0?(cost>0?Math.round((price-cost)/cost*100):0):null;
+function mTag(price,cost){const m=margin(price,cost);if(m===null)return '<span class="tag">Sin precio</span>';if(!cost)return '<span class="tag warn">Cargá el costo para ver la ganancia</span>';const cls=m<18?'bad':m<40?'warn':'ok';return `<span class="tag ${cls}">Ganancia ${money(price-cost)} (+${m}% sobre el costo)</span>`}
 const stockSet=p=>!(p.stock===null||p.stock===undefined||p.stock==='');
 function mergeSeed(l,s){if(!l)return s;const pi=new Set(l.products.map(p=>p.id)),ci=new Set(l.promos.map(c=>c.id));s.products.forEach((p,k)=>{if(!pi.has(p.id))l.products.splice(Math.min(k,l.products.length),0,p);else{const x=l.products.find(q=>q.id===p.id);if(p.category==='Energizantes')x.category=p.category}});s.promos.forEach(c=>{if(!ci.has(c.id))l.promos.push(c);else{const x=l.promos.find(q=>q.id===c.id);if(x.rbExtra===undefined){x.rbExtra=c.rbExtra;x.rbQty=c.rbQty}}});l.settings={...s.settings,...l.settings};return l}
 function promoItems(c,rb){if(!rb)return c.items;const rbId=DATA.settings.redbullProductId||'redbull';return c.items.map(i=>i.productId!==rbId&&String(P(i.productId)?.category||'').toLowerCase().startsWith('energiz')?{productId:rbId,qty:num(c.rbQty)||i.qty}:i)}
@@ -162,7 +162,7 @@ function render(){
 }
 function viewProducts(){
   const list=DATA.products.filter(p=>!FILTER||p.name.toLowerCase().includes(FILTER.toLowerCase())||(p.category||'').toLowerCase().includes(FILTER.toLowerCase()));
-  return `<p class="help"><strong>Costo</strong>: lo que te cobra el proveedor por unidad. <strong>Flete</strong>: lo que te cuesta traerlo, por unidad. <strong>Precio</strong>: precio de venta por unidad (si lo dejás en 0, solo aparece dentro de los combos). <strong>Stock</strong>: dejalo vacío si no querés controlarlo; si llega a 0, el producto y sus combos aparecen "Sin stock". Al confirmar un pedido, el stock se descuenta solo.</p>
+  return `<p class="help"><strong>Costo</strong>: lo que te cobra el proveedor por unidad. <strong>Flete</strong>: lo que te cuesta traerlo, por unidad. <strong>Precio</strong>: precio de venta por unidad (si lo dejás en 0, solo aparece dentro de los combos). <strong>% ganancia</strong>: si lo cargás, calcula el precio solo (sobre el costo total, redondeado a los $100); si cambiás el precio a mano, el % se actualiza. <strong>Stock</strong>: dejalo vacío si no querés controlarlo; si llega a 0, el producto y sus combos aparecen "Sin stock". Al confirmar un pedido, el stock se descuenta solo.</p>
   <div class="bar"><input class="in" id="filter" type="search" placeholder="Buscar producto…" oninput="FILTER=this.value;const p=this.selectionStart;render();const f=document.getElementById('filter');f.focus();f.setSelectionRange(p,p)"><button class="btn btn-pink btn-sm" type="button" onclick="addProduct()">+ Agregar producto</button></div>
   <datalist id="catlist">${cats(DATA.products).map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <div class="cards">${list.map(p=>{const i=DATA.products.indexOf(p),c=unitCost(p);return `<div class="card ${p.active===false?'off':''}">
@@ -172,16 +172,19 @@ function viewProducts(){
     <div class="fields three">
       <div class="fl"><label>Costo</label><input class="in" inputmode="decimal" value="${p.cost||''}" placeholder="0" onchange="setP(${i},'cost',num(this.value),true)"></div>
       <div class="fl"><label>Flete</label><input class="in" inputmode="decimal" value="${p.shipCost||''}" placeholder="0" onchange="setP(${i},'shipCost',num(this.value),true)"></div>
-      <div class="fl"><label>Precio</label><input class="in" inputmode="decimal" value="${p.price||''}" placeholder="0" onchange="setP(${i},'price',num(this.value),true)"></div>
+      <div class="fl"><label>Precio</label><input class="in" inputmode="decimal" data-pr="p${i}" value="${p.price||''}" placeholder="0" onchange="setP(${i},'price',num(this.value),true)"></div>
       <div class="fl"><label>Stock</label><input class="in" inputmode="numeric" value="${stockSet(p)?p.stock:''}" placeholder="Sin control" onchange="setP(${i},'stock',this.value.trim()===''?null:num(this.value),true)"></div>
-      <div class="fl" style="grid-column:span 2"><label>Costo total por unidad</label><div class="in" style="background:#FAF5F7" data-ct="p${i}">${money(c)}</div></div>
+      <div class="fl"><label>% ganancia</label><input class="in" inputmode="decimal" data-mk="p${i}" value="${mkOf(p)}" placeholder="Ej: 40" onchange="setMk(${i},this.value)"></div>
+      <div class="fl"><label>Costo total c/u</label><div class="in" style="background:#FAF5F7" data-ct="p${i}">${money(c)}</div></div>
     </div>
     <div class="calc" data-calc="p${i}">${pCalc(p)}</div>
     <div style="display:flex;justify-content:space-between;align-items:center"><label class="chk"><input type="checkbox" ${p.active!==false?'checked':''} onchange="setP(${i},'active',this.checked,true)"> Visible en el catálogo</label><button class="btn btn-del btn-sm" type="button" onclick="delProduct(${i})">Borrar</button></div>
   </div>`}).join('')}</div>`;
 }
+function mkOf(p){const c=unitCost(p),pr=num(p.price);return c>0&&pr>0?Math.round((pr/c-1)*100):''}
+function setMk(i,v){const p=DATA.products[i],c=unitCost(p);if(String(v).trim()===''){return}if(!c){toast('Cargá primero el costo');return}const pr=Math.ceil(c*(1+num(v)/100)/100)*100;setP(i,'price',pr,true);const el=document.querySelector(`[data-pr="p${i}"]`);if(el)el.value=pr}
 function pCalc(p){const c=unitCost(p);return (Number(p.price)>0?mTag(num(p.price),c):'<span class="tag">Solo en combos</span>')+(stockSet(p)?(num(p.stock)<=0?'<span class="tag bad">Sin stock</span>':num(p.stock)<=3?`<span class="tag warn">Quedan ${p.stock}</span>`:''):'')}
-function setP(i,k,v,re){const p=DATA.products[i];p[k]=v;dirty();if(!re)return;const el=document.querySelector(`[data-calc="p${i}"]`);if(el){el.innerHTML=pCalc(p);document.querySelector(`[data-ct="p${i}"]`).textContent=money(unitCost(p));el.closest('.card').classList.toggle('off',p.active===false)}}
+function setP(i,k,v,re){const p=DATA.products[i];p[k]=v;dirty();if(!re)return;const el=document.querySelector(`[data-calc="p${i}"]`);if(el){el.innerHTML=pCalc(p);document.querySelector(`[data-ct="p${i}"]`).textContent=money(unitCost(p));const mk=document.querySelector(`[data-mk="p${i}"]`);if(mk&&document.activeElement!==mk)mk.value=mkOf(p);el.closest('.card').classList.toggle('off',p.active===false)}}
 function addProduct(){DATA.products.unshift({id:uid('p'),name:'Producto nuevo',category:'',img:'',cost:0,shipCost:0,price:0,stock:null,active:true});FILTER='';dirty();render()}
 function delProduct(i){const p=DATA.products[i];const used=DATA.promos.filter(c=>c.items.some(x=>x.productId===p.id));if(!confirm(`¿Borrar "${p.name}"?`+(used.length?`\nSe usa en ${used.length} combo(s); van a quedar sin ese producto.`:'')))return;DATA.products.splice(i,1);DATA.promos.forEach(c=>c.items=c.items.filter(x=>x.productId!==p.id));dirty();render()}
 async function upload(file,coll,i){
