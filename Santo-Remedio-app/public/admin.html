@@ -195,7 +195,7 @@ async function upload(file,coll,i){
 function viewPromos(){
   const opts=DATA.products.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   const list=DATA.promos.filter(c=>!FILTER||c.name.toLowerCase().includes(FILTER.toLowerCase()));
-  return `<p class="help">Cada combo se arma con productos y cantidades. El <strong>costo</strong> se calcula solo con el costo + flete de cada producto. <strong>Precio con hielo</strong>: dejalo en 0 si ese combo no se ofrece con hielo. En los combos con Speed, <strong>Con Red Bull</strong> es lo que se suma si el cliente elige Red Bull (0 = no se ofrece). Si a un producto del combo le falta stock, el combo aparece "Sin stock".</p>
+  return `<p class="help">Cada combo se arma con productos y cantidades. El <strong>costo</strong> se calcula solo con el costo + flete de cada producto. <strong>% ganancia</strong>: calcula el precio solo (y también el precio con hielo y el extra por Red Bull, si los usa), redondeado a los $100. <strong>Precio con hielo</strong>: dejalo en 0 si ese combo no se ofrece con hielo. En los combos con Speed, <strong>Con Red Bull</strong> es lo que se suma si el cliente elige Red Bull (0 = no se ofrece). Si a un producto del combo le falta stock, el combo aparece "Sin stock".</p>
   <div class="bar"><input class="in" id="filter" type="search" placeholder="Buscar combo…" oninput="FILTER=this.value;const p=this.selectionStart;render();const f=document.getElementById('filter');f.focus();f.setSelectionRange(p,p)"><button class="btn btn-pink btn-sm" type="button" onclick="addPromo()">+ Agregar combo</button></div>
   <datalist id="pcats">${cats(DATA.promos).map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <div class="cards">${list.map(c=>{const i=DATA.promos.indexOf(c),k=promoCost(c,false),kh=promoCost(c,true);return `<div class="card ${c.active===false?'off':''}">
@@ -204,16 +204,24 @@ function viewPromos(){
     <div class="fl"><label>Descripción (opcional)</label><input class="in" value="${esc(c.description||'')}" onchange="setC(${i},'description',this.value)"></div></div>
     <div class="items"><div class="fl"><label>Qué incluye</label></div>${c.items.map((it,j)=>`<div class="it"><select class="in" aria-label="Producto" onchange="setItem(${i},${j},'productId',this.value)">${opts.replace(`value="${esc(it.productId)}"`,`value="${esc(it.productId)}" selected`)}</select><input class="in" aria-label="Cantidad" inputmode="numeric" value="${it.qty}" onchange="setItem(${i},${j},'qty',Math.max(1,parseInt(this.value)||1))"><button class="btn btn-del btn-sm" type="button" aria-label="Quitar" onclick="delItem(${i},${j})">×</button></div>`).join('')}
     <button class="btn btn-line btn-sm" type="button" onclick="addItem(${i})">+ Producto</button></div>
-    <div class="fields"><div class="fl"><label>Precio</label><input class="in" inputmode="decimal" value="${c.price||''}" onchange="setC(${i},'price',num(this.value),true)"></div>
-    <div class="fl"><label>Precio con hielo</label><input class="in" inputmode="decimal" value="${c.priceHielo||''}" placeholder="0 = sin opción" onchange="setC(${i},'priceHielo',num(this.value),true)"></div></div>
-    ${c.items.some(it=>String(P(it.productId)?.category||'').toLowerCase().startsWith('energiz'))?`<div class="fields"><div class="fl"><label>Con Red Bull: cuánto más sale ($)</label><input class="in" inputmode="decimal" value="${c.rbExtra||''}" placeholder="0 = solo Speed" onchange="setC(${i},'rbExtra',num(this.value),true)"></div>
+    <div class="fields three"><div class="fl"><label>% ganancia</label><input class="in" inputmode="decimal" data-cmk="c${i}" value="${cMkOf(c)}" placeholder="Ej: 40" onchange="setCMk(${i},this.value)"></div>
+    <div class="fl"><label>Precio</label><input class="in" inputmode="decimal" data-cpr="c${i}" value="${c.price||''}" onchange="setC(${i},'price',num(this.value),true)"></div>
+    <div class="fl"><label>Precio con hielo</label><input class="in" inputmode="decimal" data-cph="c${i}" value="${c.priceHielo||''}" placeholder="0 = sin opción" onchange="setC(${i},'priceHielo',num(this.value),true)"></div></div>
+    ${c.items.some(it=>String(P(it.productId)?.category||'').toLowerCase().startsWith('energiz'))?`<div class="fields"><div class="fl"><label>Con Red Bull: cuánto más sale ($)</label><input class="in" inputmode="decimal" data-crb="c${i}" value="${c.rbExtra||''}" placeholder="0 = solo Speed" onchange="setC(${i},'rbExtra',num(this.value),true)"></div>
     <div class="fl"><label>Latas de Red Bull 250</label><input class="in" inputmode="numeric" value="${c.rbQty||''}" placeholder="Igual que Speed" onchange="setC(${i},'rbQty',num(this.value)||'',true)"></div></div>`:''}
     <div class="calc" data-calc="c${i}">${cCalc(c)}</div>
     <div style="display:flex;justify-content:space-between;align-items:center"><label class="chk"><input type="checkbox" ${c.active!==false?'checked':''} onchange="setC(${i},'active',this.checked,true)"> Visible</label><button class="btn btn-del btn-sm" type="button" onclick="delPromo(${i})">Borrar</button></div>
   </div>`}).join('')}</div>`;
 }
 function cCalc(c){const k=promoCost(c,false),kh=promoCost(c,true),kr=promoCost(c,false,true);return `<span class="tag">Costo ${money(k)}</span>${mTag(num(c.price),k)}${num(c.priceHielo)>0?`<span class="tag">Con hielo: costo ${money(kh)}</span>`+mTag(num(c.priceHielo),kh).replace('Ganancia','Ganancia con hielo'):''}${num(c.rbExtra)>0?`<span class="tag">Con Red Bull: ${money(num(c.price)+num(c.rbExtra))}, costo ${money(kr)}</span>`+mTag(num(c.price)+num(c.rbExtra),kr).replace('Ganancia','Ganancia con Red Bull'):''}${promoAvail(c)?'':'<span class="tag bad">Sin stock</span>'}`}
-function setC(i,k,v,re){const c=DATA.promos[i];c[k]=v;dirty();if(!re)return;const el=document.querySelector(`[data-calc="c${i}"]`);if(el){el.innerHTML=cCalc(c);el.closest('.card').classList.toggle('off',c.active===false)}}
+function cMkOf(c){const k=promoCost(c,false),pr=num(c.price);return k>0&&pr>0?Math.round((pr/k-1)*100):''}
+function setCMk(i,v){if(String(v).trim()==='')return;const c=DATA.promos[i],k=promoCost(c,false);if(!k){toast('Cargá los productos del combo con su costo');return}
+  const f=num(v)/100,up=x=>Math.ceil(x*(1+f)/100)*100,q=(a,val)=>{const el=document.querySelector(`[${a}="c${i}"]`);if(el)el.value=val||''};
+  const dh=num(c.priceHielo)-num(c.price);c.price=up(k);q('data-cpr',c.price);
+  if(num(c.priceHielo)>0){c.priceHielo=unitCost(P(DATA.settings.hieloProductId))>0?up(promoCost(c,true)):c.price+Math.max(dh,0);q('data-cph',c.priceHielo)}
+  if(num(c.rbExtra)>0){c.rbExtra=Math.max(0,up(promoCost(c,false,true))-c.price);q('data-crb',c.rbExtra)}
+  setC(i,'price',c.price,true)}
+function setC(i,k,v,re){const c=DATA.promos[i];c[k]=v;dirty();if(!re)return;const cm=document.querySelector(`[data-cmk="c${i}"]`);if(cm&&document.activeElement!==cm)cm.value=cMkOf(c);const el=document.querySelector(`[data-calc="c${i}"]`);if(el){el.innerHTML=cCalc(c);el.closest('.card').classList.toggle('off',c.active===false)}}
 function setItem(i,j,k,v){DATA.promos[i].items[j][k]=v;dirty();render()}
 function addItem(i){DATA.promos[i].items.push({productId:DATA.products[0]?.id,qty:1});dirty();render()}
 function delItem(i,j){DATA.promos[i].items.splice(j,1);dirty();render()}
