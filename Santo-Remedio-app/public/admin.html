@@ -47,6 +47,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tag{border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;background:#F4ECF0}
 .tag.ok{background:#E3F4EA;color:var(--ok)}.tag.bad{background:#FBE6E6;color:var(--bad)}.tag.warn{background:#FFF3C4;color:#7A5A00}
 .items .it{display:grid;grid-template-columns:1fr 70px 36px;gap:6px;margin-bottom:6px}
+.items .it.alt{grid-template-columns:22px 1fr 36px;margin-left:14px}.items .it.alt .o{align-self:center;font-weight:800;color:var(--muted)}
+.linkbtn{display:block;background:none;border:0;color:var(--pink,#D6136F);font:inherit;font-size:13px;font-weight:700;padding:0 0 8px 14px;cursor:pointer;text-align:left}
 .chk{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
 .chk input{width:18px;height:18px;accent-color:var(--pink)}
 .order{background:#fff;border-radius:18px;padding:14px;box-shadow:0 8px 22px rgba(120,10,60,.07);margin-bottom:10px}
@@ -143,14 +145,15 @@ const unitCost=p=>p?num(p.cost)+num(p.shipCost):0;
 const margin=(price,cost)=>price>0?(cost>0?Math.round((price-cost)/cost*100):0):null;
 function mTag(price,cost){const m=margin(price,cost);if(m===null)return '<span class="tag">Sin precio</span>';if(!cost)return '<span class="tag warn">Cargá el costo para ver la ganancia</span>';const cls=m<18?'bad':m<40?'warn':'ok';return `<span class="tag ${cls}">Ganancia ${money(price-cost)} (+${m}% sobre el costo)</span>`}
 const stockSet=p=>!(p.stock===null||p.stock===undefined||p.stock==='');
-function mergeSeed(l,s){if(!l)return s;const pi=new Set(l.products.map(p=>p.id)),ci=new Set(l.promos.map(c=>c.id));s.products.forEach((p,k)=>{if(!pi.has(p.id))l.products.splice(Math.min(k,l.products.length),0,p);else{const x=l.products.find(q=>q.id===p.id);if(p.category==='Energizantes')x.category=p.category}});s.promos.forEach(c=>{if(!ci.has(c.id))l.promos.push(c);else{const x=l.promos.find(q=>q.id===c.id);if(x.rbExtra===undefined){x.rbExtra=c.rbExtra;x.rbQty=c.rbQty}}});l.settings={...s.settings,...l.settings};return l}
-function promoItems(c,rb,flavor){const rbId=DATA.settings.redbullProductId||'redbull';const isRB=p=>!!p&&/red ?bull/i.test(p.name);const isE=i=>!isRB(P(i.productId))&&String(P(i.productId)?.category||'').toLowerCase().startsWith('energiz');const fl=flavor&&isRB(P(flavor))?flavor:null;return c.items.map(i=>rb&&isE(i)?{productId:fl||rbId,qty:num(c.rbQty)||i.qty}:fl&&isRB(P(i.productId))?{productId:fl,qty:i.qty}:i)}
+function mergeSeed(l,s){if(!l)return s;const pi=new Set(l.products.map(p=>p.id)),ci=new Set(l.promos.map(c=>c.id));s.products.forEach((p,k)=>{if(!pi.has(p.id))l.products.splice(Math.min(k,l.products.length),0,p);else{const x=l.products.find(q=>q.id===p.id);if(p.category==='Energizantes')x.category=p.category}});s.promos.forEach(c=>{if(!ci.has(c.id))l.promos.push(c);else{const x=l.promos.find(q=>q.id===c.id);if(x.rbExtra===undefined){x.rbExtra=c.rbExtra;x.rbQty=c.rbQty}}});if(!l.packs)l.packs=s.packs||[];l.settings={...s.settings,...l.settings};return l}
+function promoItems(c,rb,flavor,choices){const rbId=DATA.settings.redbullProductId||'redbull';const ch=choices||{};const isRB=p=>!!p&&/red ?bull/i.test(p.name);const isE=i=>!isRB(P(i.productId))&&String(P(i.productId)?.category||'').toLowerCase().startsWith('energiz');const fl=flavor&&isRB(P(flavor))?flavor:null;return c.items.map((i0,j)=>{const a=ch[j];const i=a&&(i0.alts||[]).includes(a)?{productId:a,qty:i0.qty}:i0;return rb&&isE(i)?{productId:fl||rbId,qty:num(c.rbQty)||i.qty}:fl&&isRB(P(i.productId))?{productId:fl,qty:i.qty}:i})}
 function promoCost(c,hielo,rb){let k=promoItems(c,rb).reduce((a,i)=>a+unitCost(P(i.productId))*i.qty,0);if(hielo)k+=unitCost(P(DATA.settings.hieloProductId));return k}
-function promoAvail(c){return c.items.every(i=>{const p=P(i.productId);return p&&p.active!==false&&(!stockSet(p)||num(p.stock)>=i.qty)})}
+function promoAvail(c){return c.items.every(i=>[i.productId,...(i.alts||[])].some(id=>{const p=P(id);return p&&p.active!==false&&(!stockSet(p)||num(p.stock)>=i.qty)}))}
 function uid(pre){return pre+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
 function cats(list){return [...new Set(list.map(x=>x.category).filter(Boolean))]}
 
 function render(){
+  if(DATA&&!Array.isArray(DATA.packs))DATA.packs=[];
   const v=$('#view');
   if(TAB==='productos') v.innerHTML=viewProducts();
   if(TAB==='promos') v.innerHTML=viewPromos();
@@ -192,17 +195,42 @@ async function upload(file,coll,i){
   if(DEMO){const r=new FileReader();r.onload=()=>{DATA[coll][i].img=r.result;dirty();render()};r.readAsDataURL(file);return}
   try{const fd=new FormData();fd.append('file',file);const r=await api('/api/upload',{method:'POST',body:fd});DATA[coll][i].img=r.url;dirty();render();toast('Foto subida. Acordate de guardar.')}catch(err){toast(err.message)}
 }
+function packCost(k){const cs=(k.productIds||[]).map(id=>unitCost(P(id))).filter(x=>x>0);if(!cs.length)return null;const q=num(k.qty)||0;return {min:Math.min(...cs)*q,max:Math.max(...cs)*q,avg:cs.reduce((a,b)=>a+b,0)/cs.length*q}}
+function kCalc(k){const c=packCost(k),pr=num(k.price);const noP=(k.productIds||[]).map(P).filter(p=>p&&!(num(p.price)>0));
+  let h='';if(c){h+=`<span class="tag">Costo ${c.min===c.max?money(c.min):money(c.min)+' a '+money(c.max)}</span>`;if(pr>0)h+=mTag(pr,c.max).replace('Ganancia','Ganancia mínima')}
+  if(noP.length)h+=`<span class="tag bad">Sin precio suelto: ${esc(noP.map(p=>p.name).join(', '))}. Cargales precio por unidad para que entren en la promo.</span>`;return h}
+function kMkOf(k){const c=packCost(k),pr=num(k.price);return c&&c.avg>0&&pr>0?Math.round((pr/c.avg-1)*100):''}
+function setK(i,key,v,re){const k=DATA.packs[i];k[key]=v;dirty();if(!re)return;const el=document.querySelector(`[data-calc="k${i}"]`);if(el)el.innerHTML=kCalc(k);const m=document.querySelector(`[data-kmk="k${i}"]`);if(m&&document.activeElement!==m)m.value=kMkOf(k)}
+function setKMk(i,v){if(String(v).trim()==='')return;const k=DATA.packs[i],c=packCost(k);if(!c){toast('Elegí productos con costo cargado');return}const pr=Math.ceil(c.avg*(1+num(v)/100)/100)*100;const el=document.querySelector(`[data-kpr="k${i}"]`);if(el)el.value=pr;setK(i,'price',pr,true)}
+function addPack(){DATA.packs.unshift({id:uid('k'),name:'Promo surtida',productIds:[],qty:6,price:0,active:true});dirty();render()}
+function delPack(i){if(!confirm(`¿Borrar "${DATA.packs[i].name}"?`))return;DATA.packs.splice(i,1);dirty();render()}
+function viewPacks(){
+  const opts=DATA.products.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  return `<h2 style="margin:8px 0 4px">Promos surtidas</h2><p class="help">El cliente arma la cantidad que pongas combinando los productos de la lista (por ejemplo 6 Brahma entre común, limón y pomelo) y paga el precio de la promo. Funciona solo: si suma esa cantidad de productos sueltos, el carrito le aplica el descuento. Los productos tienen que tener precio por unidad. El <strong>% ganancia</strong> se calcula sobre el costo promedio.</p>
+  <div class="bar"><span></span><button class="btn btn-pink btn-sm" type="button" onclick="addPack()">+ Agregar promo surtida</button></div>
+  <div class="cards">${DATA.packs.map((k,i)=>`<div class="card ${k.active===false?'off':''}">
+    <input class="in" aria-label="Nombre de la promo" value="${esc(k.name)}" onchange="setK(${i},'name',this.value)" style="font-weight:800">
+    <div class="items"><div class="fl"><label>Productos que entran</label></div>${(k.productIds||[]).map((id,j)=>`<div class="it" style="grid-template-columns:1fr auto"><select class="in" aria-label="Producto" onchange="DATA.packs[${i}].productIds[${j}]=this.value;dirty();render()">${opts.replace(`value="${esc(id)}"`,`value="${esc(id)}" selected`)}</select><button class="btn btn-del btn-sm" type="button" aria-label="Quitar" onclick="DATA.packs[${i}].productIds.splice(${j},1);dirty();render()">×</button></div>`).join('')}
+    <button class="btn btn-line btn-sm" type="button" onclick="DATA.packs[${i}].productIds.push(DATA.products[0]?.id);dirty();render()">+ Producto</button></div>
+    <div class="fields three"><div class="fl"><label>Cantidad</label><input class="in" inputmode="numeric" value="${k.qty||''}" onchange="setK(${i},'qty',Math.max(2,parseInt(this.value)||2),true)"></div>
+    <div class="fl"><label>% ganancia</label><input class="in" inputmode="decimal" data-kmk="k${i}" value="${kMkOf(k)}" placeholder="Ej: 30" onchange="setKMk(${i},this.value)"></div>
+    <div class="fl"><label>Precio promo</label><input class="in" inputmode="decimal" data-kpr="k${i}" value="${k.price||''}" onchange="setK(${i},'price',num(this.value),true)"></div></div>
+    <div class="calc" data-calc="k${i}">${kCalc(k)}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><label class="chk"><input type="checkbox" ${k.active!==false?'checked':''} onchange="setK(${i},'active',this.checked);this.closest('.card').classList.toggle('off',!this.checked)"> Visible</label><button class="btn btn-del btn-sm" type="button" onclick="delPack(${i})">Borrar</button></div>
+  </div>`).join('')||'<p class="empty">Todavía no hay promos surtidas.</p>'}</div>
+  <h2 style="margin:24px 0 4px">Combos</h2>`;
+}
 function viewPromos(){
   const opts=DATA.products.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   const list=DATA.promos.filter(c=>!FILTER||c.name.toLowerCase().includes(FILTER.toLowerCase()));
-  return `<p class="help">Cada combo se arma con productos y cantidades. El <strong>costo</strong> se calcula solo con el costo + flete de cada producto. <strong>% ganancia</strong>: calcula el precio solo (y también el precio con hielo y el extra por Red Bull, si los usa), redondeado a los $100. <strong>Precio con hielo</strong>: dejalo en 0 si ese combo no se ofrece con hielo. En los combos con Speed, <strong>Con Red Bull</strong> es lo que se suma si el cliente elige Red Bull (0 = no se ofrece). Si a un producto del combo le falta stock, el combo aparece "Sin stock".</p>
+  return viewPacks()+`<p class="help">Cada combo se arma con productos y cantidades. El <strong>costo</strong> se calcula solo con el costo + flete de cada producto. <strong>% ganancia</strong>: calcula el precio solo (y también el precio con hielo y el extra por Red Bull, si los usa), redondeado a los $100. <strong>Precio con hielo</strong>: dejalo en 0 si ese combo no se ofrece con hielo. En los combos con Speed, <strong>Con Red Bull</strong> es lo que se suma si el cliente elige Red Bull (0 = no se ofrece). Si a un producto del combo le falta stock, el combo aparece "Sin stock".</p>
   <div class="bar"><input class="in" id="filter" type="search" placeholder="Buscar combo…" oninput="FILTER=this.value;const p=this.selectionStart;render();const f=document.getElementById('filter');f.focus();f.setSelectionRange(p,p)"><button class="btn btn-pink btn-sm" type="button" onclick="addPromo()">+ Agregar combo</button></div>
   <datalist id="pcats">${cats(DATA.promos).map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
   <div class="cards">${list.map(c=>{const i=DATA.promos.indexOf(c),k=promoCost(c,false),kh=promoCost(c,true);return `<div class="card ${c.active===false?'off':''}">
     <input class="in" aria-label="Nombre del combo" value="${esc(c.name)}" onchange="setC(${i},'name',this.value)" style="font-weight:800">
     <div class="fields"><div class="fl"><label>Categoría</label><input class="in" list="pcats" value="${esc(c.category)}" onchange="setC(${i},'category',this.value)"></div>
     <div class="fl"><label>Descripción (opcional)</label><input class="in" value="${esc(c.description||'')}" onchange="setC(${i},'description',this.value)"></div></div>
-    <div class="items"><div class="fl"><label>Qué incluye</label></div>${c.items.map((it,j)=>`<div class="it"><select class="in" aria-label="Producto" onchange="setItem(${i},${j},'productId',this.value)">${opts.replace(`value="${esc(it.productId)}"`,`value="${esc(it.productId)}" selected`)}</select><input class="in" aria-label="Cantidad" inputmode="numeric" value="${it.qty}" onchange="setItem(${i},${j},'qty',Math.max(1,parseInt(this.value)||1))"><button class="btn btn-del btn-sm" type="button" aria-label="Quitar" onclick="delItem(${i},${j})">×</button></div>`).join('')}
+    <div class="items"><div class="fl"><label>Qué incluye</label></div>${c.items.map((it,j)=>`<div class="it"><select class="in" aria-label="Producto" onchange="setItem(${i},${j},'productId',this.value)">${opts.replace(`value="${esc(it.productId)}"`,`value="${esc(it.productId)}" selected`)}</select><input class="in" aria-label="Cantidad" inputmode="numeric" value="${it.qty}" onchange="setItem(${i},${j},'qty',Math.max(1,parseInt(this.value)||1))"><button class="btn btn-del btn-sm" type="button" aria-label="Quitar" onclick="delItem(${i},${j})">×</button></div>${(it.alts||[]).map((a,m)=>`<div class="it alt"><span class="o">o</span><select class="in" aria-label="Opción" onchange="DATA.promos[${i}].items[${j}].alts[${m}]=this.value;dirty();render()">${opts.replace(`value="${esc(a)}"`,`value="${esc(a)}" selected`)}</select><button class="btn btn-del btn-sm" type="button" aria-label="Quitar opción" onclick="DATA.promos[${i}].items[${j}].alts.splice(${m},1);dirty();render()">×</button></div>`).join('')}<button class="linkbtn" type="button" onclick="addAlt(${i},${j})">+ que el cliente pueda elegir otro en lugar de este</button>`).join('')}
     <button class="btn btn-line btn-sm" type="button" onclick="addItem(${i})">+ Producto</button></div>
     <div class="fields three"><div class="fl"><label>% ganancia</label><input class="in" inputmode="decimal" data-cmk="c${i}" value="${cMkOf(c)}" placeholder="Ej: 40" onchange="setCMk(${i},this.value)"></div>
     <div class="fl"><label>Precio</label><input class="in" inputmode="decimal" data-cpr="c${i}" value="${c.price||''}" onchange="setC(${i},'price',num(this.value),true)"></div>
@@ -213,7 +241,8 @@ function viewPromos(){
     <div style="display:flex;justify-content:space-between;align-items:center"><label class="chk"><input type="checkbox" ${c.active!==false?'checked':''} onchange="setC(${i},'active',this.checked,true)"> Visible</label><button class="btn btn-del btn-sm" type="button" onclick="delPromo(${i})">Borrar</button></div>
   </div>`}).join('')}</div>`;
 }
-function cCalc(c){const k=promoCost(c,false),kh=promoCost(c,true),kr=promoCost(c,false,true);return `<span class="tag">Costo ${money(k)}</span>${mTag(num(c.price),k)}${num(c.priceHielo)>0?`<span class="tag">Con hielo: costo ${money(kh)}</span>`+mTag(num(c.priceHielo),kh).replace('Ganancia','Ganancia con hielo'):''}${num(c.rbExtra)>0?`<span class="tag">Con Red Bull: ${money(num(c.price)+num(c.rbExtra))}, costo ${money(kr)}</span>`+mTag(num(c.price)+num(c.rbExtra),kr).replace('Ganancia','Ganancia con Red Bull'):''}${promoAvail(c)?'':'<span class="tag bad">Sin stock</span>'}`}
+function maxCostChoices(c){const ch={};c.items.forEach((it,j)=>{let b=it.productId;(it.alts||[]).forEach(a=>{if(unitCost(P(a))>unitCost(P(b)))b=a});if(b!==it.productId)ch[j]=b});return Object.keys(ch).length?promoItems(c,false,null,ch).reduce((a,i)=>a+unitCost(P(i.productId))*i.qty,0):null}
+function cCalc(c){const k=promoCost(c,false),kh=promoCost(c,true),kr=promoCost(c,false,true),km=maxCostChoices(c);return `<span class="tag">Costo ${money(k)}</span>${km&&km>k?`<span class="tag">Si eligen la opción más cara: costo ${money(km)}</span>`+mTag(num(c.price),km).replace('Ganancia','Ganancia mínima'):''}${mTag(num(c.price),k)}${num(c.priceHielo)>0?`<span class="tag">Con hielo: costo ${money(kh)}</span>`+mTag(num(c.priceHielo),kh).replace('Ganancia','Ganancia con hielo'):''}${num(c.rbExtra)>0?`<span class="tag">Con Red Bull: ${money(num(c.price)+num(c.rbExtra))}, costo ${money(kr)}</span>`+mTag(num(c.price)+num(c.rbExtra),kr).replace('Ganancia','Ganancia con Red Bull'):''}${promoAvail(c)?'':'<span class="tag bad">Sin stock</span>'}`}
 function cMkOf(c){const k=promoCost(c,false),pr=num(c.price);return k>0&&pr>0?Math.round((pr/k-1)*100):''}
 function setCMk(i,v){if(String(v).trim()==='')return;const c=DATA.promos[i],k=promoCost(c,false);if(!k){toast('Cargá los productos del combo con su costo');return}
   const f=num(v)/100,up=x=>Math.ceil(x*(1+f)/100)*100,q=(a,val)=>{const el=document.querySelector(`[${a}="c${i}"]`);if(el)el.value=val||''};
@@ -223,6 +252,7 @@ function setCMk(i,v){if(String(v).trim()==='')return;const c=DATA.promos[i],k=pr
   setC(i,'price',c.price,true)}
 function setC(i,k,v,re){const c=DATA.promos[i];c[k]=v;dirty();if(!re)return;const cm=document.querySelector(`[data-cmk="c${i}"]`);if(cm&&document.activeElement!==cm)cm.value=cMkOf(c);const el=document.querySelector(`[data-calc="c${i}"]`);if(el){el.innerHTML=cCalc(c);el.closest('.card').classList.toggle('off',c.active===false)}}
 function setItem(i,j,k,v){DATA.promos[i].items[j][k]=v;dirty();render()}
+function addAlt(i,j){const it=DATA.promos[i].items[j];it.alts=it.alts||[];const cur=P(it.productId);const same=DATA.products.find(p=>p.id!==it.productId&&!it.alts.includes(p.id)&&cur&&p.category===cur.category);it.alts.push((same||DATA.products[0]).id);dirty();render()}
 function addItem(i){DATA.promos[i].items.push({productId:DATA.products[0]?.id,qty:1});dirty();render()}
 function delItem(i,j){DATA.promos[i].items.splice(j,1);dirty();render()}
 function addPromo(){DATA.promos.unshift({id:uid('c'),name:'Combo nuevo',category:'Combos',description:'',items:[],price:0,priceHielo:0,active:true});FILTER='';dirty();render()}
@@ -316,7 +346,7 @@ async function loadOrders(){
   <div class="sum"><div>Pendientes: ${pend}</div><div>Vendido hoy: ${money(vendido)}</div><button class="btn btn-line btn-sm" type="button" onclick="loadOrders()">Actualizar</button></div>
   ${ORDERS.length?ORDERS.map(o=>`<div class="order"><div class="h"><div><strong>${esc(o.customer?.nombre)}</strong> · ${new Date(o.createdAt).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}<br><span style="color:var(--muted)">${esc(o.customer?.direccion)}${o.customer?.notas?' · '+esc(o.customer.notas):''}</span></div>
     <div style="display:flex;gap:8px;align-items:center"><strong style="font-size:20px">${money(o.total)}</strong><select class="in st-${esc(o.status)}" style="width:auto" aria-label="Estado" onchange="setStatus('${esc(o.id)}',this.value)">${['pendiente','confirmado','entregado','cancelado'].map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></div></div>
-    <ul>${o.lines.map(l=>`<li>${l.qty} x ${esc(l.name)} — ${money(l.unit*l.qty)}</li>`).join('')}</ul>
+    <ul>${o.lines.map(l=>`<li>${l.qty} x ${esc(l.name)} — ${money(l.unit*l.qty)}</li>`).join('')}${(o.discounts||[]).map(x=>`<li style="color:#1F7A3A">Promo ${esc(x.name)}${x.sets>1?` (x${x.sets})`:''}: −${money(x.amount)}</li>`).join('')}</ul>
     <div style="color:var(--muted);font-size:14px">Pago: ${esc(o.pago)}${o.abonaCon?' (abona con $'+esc(o.abonaCon)+')':''} · Envío: ${o.envio?money(o.envio):'sin cargo'}</div></div>`).join(''):'<p class="empty">Todavía no hay pedidos.</p>'}`;
 }
 async function setStatus(id,status){
@@ -324,7 +354,7 @@ async function setStatus(id,status){
   try{
     if(DEMO){const o=ORDERS.find(x=>x.id===id);const consume=['confirmado','entregado'].includes(status);
       if(consume!==!!o.stockApplied){const sign=consume?-1:1;const d={};const add=(k,q)=>d[k]=(d[k]||0)+q;
-        o.lines.forEach(l=>{if(l.type==='promo'){const c=DATA.promos.find(p=>p.id===l.id);c&&promoItems(c,l.rb,l.flavor).forEach(i=>add(i.productId,i.qty*l.qty));if(l.hielo&&DATA.settings.hieloProductId)add(DATA.settings.hieloProductId,l.qty)}else add(l.id,l.qty)});
+        o.lines.forEach(l=>{if(l.type==='promo'){const c=DATA.promos.find(p=>p.id===l.id);c&&promoItems(c,l.rb,l.flavor,l.choices).forEach(i=>add(i.productId,i.qty*l.qty));if(l.hielo&&DATA.settings.hieloProductId)add(DATA.settings.hieloProductId,l.qty)}else add(l.id,l.qty)});
         DATA.products.forEach(p=>{if(d[p.id]&&stockSet(p))p.stock=num(p.stock)+sign*d[p.id]});o.stockApplied=consume;LS.set('sr-demo-data',DATA)}
       o.status=status;LS.set('sr-demo-orders',ORDERS)}
     else{await api('/api/orders',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({id,status})});DATA=await api('/api/admin')}

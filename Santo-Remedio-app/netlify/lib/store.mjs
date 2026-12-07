@@ -26,13 +26,15 @@ export const json = (obj, status = 200) =>
 export const unauthorized = () => json({ error: "Contraseña incorrecta" }, 401);
 
 // Combo con Red Bull: cambia los energizantes (Speed) por Red Bull
-export function promoItems(c, d, rb, flavor) {
+export function promoItems(c, d, rb, flavor, choices) {
   const rbId = d.settings.redbullProductId || "redbull";
   const by = Object.fromEntries(d.products.map(p => [p.id, p]));
   const isRB = p => !!p && /red ?bull/i.test(p.name);
   const isEnergy = i => !isRB(by[i.productId]) && String(by[i.productId]?.category || "").toLowerCase().startsWith("energiz");
   const fl = flavor && isRB(by[flavor]) ? flavor : null;
-  return c.items.map(i => {
+  const ch = choices || {};
+  return c.items.map((i0, j) => {
+    const alt = ch[j]; const i = alt && Array.isArray(i0.alts) && i0.alts.includes(alt) ? { productId: alt, qty: i0.qty } : i0;
     if (rb && isEnergy(i)) return { productId: fl || rbId, qty: Number(c.rbQty) || i.qty };
     if (fl && isRB(by[i.productId])) return { productId: fl, qty: i.qty };
     return i;
@@ -51,9 +53,10 @@ export function publicView(d) {
     promos: d.promos.filter(c => c.active !== false).map(c => ({
       id: c.id, name: c.name, category: c.category, description: c.description || "", items: c.items,
       price: c.price, priceHielo: c.priceHielo, rbExtra: Number(c.rbExtra) || 0, rbQty: Number(c.rbQty) || 0,
-      available: c.items.every(i => available(prodById[i.productId], i.qty)),
+      available: c.items.every(i => [i.productId, ...(i.alts || [])].some(id => available(prodById[id], i.qty))),
       rbAvailable: Number(c.rbExtra) > 0 && promoItems(c, d, true).every(i => available(prodById[i.productId], i.qty))
     })),
+    packs: (d.packs || []).filter(k => k.active !== false && Number(k.qty) > 1 && Number(k.price) > 0).map(k => ({ id: k.id, name: k.name, productIds: k.productIds || [], qty: Number(k.qty), price: Number(k.price) })),
     updatedAt: d.updatedAt || null
   };
 }

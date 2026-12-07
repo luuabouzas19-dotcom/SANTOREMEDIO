@@ -1355,5 +1355,19 @@ export default {
     }
    ]
   }
+ ],
+ "packs": [
+  {
+   "id": "k-brahma6",
+   "name": "Brahma surtidas x6",
+   "productIds": [
+    "brahma473",
+    "brahmalimon",
+    "brahmapomelo"
+   ],
+   "qty": 6,
+   "price": 12600,
+   "active": true
+  }
  ]
 };
